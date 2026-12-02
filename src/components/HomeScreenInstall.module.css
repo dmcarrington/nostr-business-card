@@ -1,0 +1,55 @@
+.panel {
+  width: min(100%, 420px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 16px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.button {
+  width: 100%;
+  padding: 14px 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fg, #fff);
+  color: var(--bg, #1c1630);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.8;
+  align-self: flex-start;
+}
+
+.shareIcon {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.15em;
+}
+
+.desktop {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.desktop img {
+  width: 110px;
+  height: 110px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.desktop p,
+.done {
+  margin: 0;
+  line-height: 1.5;
+}

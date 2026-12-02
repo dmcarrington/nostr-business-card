@@ -1,0 +1,94 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.box button,
+.open {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.box button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.box .start {
+  padding: 14px 20px;
+  font-weight: 600;
+}
+
+.box .primary {
+  background: var(--brand);
+  color: var(--brand-ink);
+  border-color: transparent;
+}
+
+.connect {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+
+.open {
+  width: 100%;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+  background: var(--brand);
+  color: var(--brand-ink);
+  border-color: transparent;
+  padding: 14px 20px;
+}
+
+.qr {
+  width: 200px;
+  height: 200px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.bunker {
+  display: flex;
+  gap: 8px;
+}
+
+.bunker input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}

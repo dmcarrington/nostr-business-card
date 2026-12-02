@@ -18,13 +18,17 @@ declare global {
 }
 
 const STORAGE_KEY = "nostr-card:npub";
-// Amber (NIP-55) returns the public key by appending it to this query parameter.
+// Older links may still return a key in this query parameter (NIP-55 callbackUrl).
 const AMBER_PARAM = "amber";
 
-/** NIP-55 request asking an Android signer app (Amber) for the user's public key. */
+/**
+ * NIP-55 request asking an Android signer app (Amber) for the user's public key.
+ * No callbackUrl: Amber's callback relies on Android opening a browser tab, which
+ * fails silently on some phones and browsers. Without one, Amber copies the key
+ * to the clipboard and the user pastes it back here.
+ */
 function amberLoginUrl(): string {
-  const callbackUrl = `${window.location.origin}${window.location.pathname}?${AMBER_PARAM}=`;
-  return `nostrsigner:?compressionType=none&returnType=signature&type=get_public_key&callbackUrl=${encodeURIComponent(callbackUrl)}`;
+  return "nostrsigner:?compressionType=none&returnType=signature&type=get_public_key";
 }
 
 export default function CardBuilder() {
@@ -42,6 +46,7 @@ export default function CardBuilder() {
   const [amberState, setAmberState] = useState<"idle" | "pending" | "returned">("idle");
   // Lets the window listeners below see the current profile without re-subscribing.
   const profileRef = useRef<NostrProfile | null>(null);
+  const manualInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     profileRef.current = profile;
   }, [profile]);
@@ -108,7 +113,7 @@ export default function CardBuilder() {
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (!profileRef.current) setAmberState("returned");
-      }, 1500);
+      }, 500);
     };
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
@@ -149,16 +154,35 @@ export default function CardBuilder() {
     window.location.href = amberLoginUrl();
   }
 
+  function focusManualInput() {
+    manualInputRef.current?.focus();
+    manualInputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
   async function pasteFromClipboard() {
     setError(undefined);
+    let text: string;
     try {
-      const text = await navigator.clipboard.readText();
-      const key = parsePubkey(text);
-      if (!key) throw new Error("The clipboard doesn't contain an npub or public key.");
-      await loadProfile(key);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't read the clipboard. Paste your npub into the box below instead.");
+      text = await navigator.clipboard.readText();
+    } catch {
+      // Some browsers refuse page clipboard reads; a normal paste always works.
+      setError("Your browser won't let the page read the clipboard. Long-press the box below and tap Paste.");
+      focusManualInput();
+      return;
     }
+    const key = parsePubkey(text);
+    if (!key) {
+      setError("The clipboard doesn't contain a public key. Try Sign in with Amber again.");
+      return;
+    }
+    await loadProfile(key);
+  }
+
+  function onManualInputChange(value: string) {
+    setManualInput(value);
+    // Pasting a valid key signs in straight away; no need to tap Load.
+    const key = parsePubkey(value);
+    if (key && !busy) loadProfile(key);
   }
 
   function submitManualKey(e: React.FormEvent) {
@@ -199,9 +223,9 @@ export default function CardBuilder() {
           {isAndroid && amberState === "returned" && (
             <div className={styles.notice}>
               <p>
-                Amber didn&apos;t send your key back to this tab. If a new tab opened, you&apos;re signed in there. If Amber
-                copied your key, paste it here. Otherwise use <strong>Nostr Connect</strong> below, which Amber also supports.
-                If Amber didn&apos;t open at all, <a href="https://github.com/greenart7c3/Amber" target="_blank" rel="noreferrer">install it</a>.
+                Amber copied your public key. Tap <strong>Paste key from Amber</strong>, or long-press the box below and
+                tap Paste. If Amber didn&apos;t open,{" "}
+                <a href="https://github.com/greenart7c3/Amber" target="_blank" rel="noreferrer">install it</a> and try again.
               </p>
               <button onClick={pasteFromClipboard} disabled={busy}>
                 Paste key from Amber
@@ -226,8 +250,9 @@ export default function CardBuilder() {
           )}
           <form className={styles.manual} onSubmit={submitManualKey}>
             <input
+              ref={manualInputRef}
               value={manualInput}
-              onChange={(e) => setManualInput(e.target.value)}
+              onChange={(e) => onManualInputChange(e.target.value)}
               placeholder="or paste an npub…"
               aria-label="npub or public key"
               spellCheck={false}

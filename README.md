@@ -3,7 +3,7 @@
 Build a business card from your Nostr profile and save it to your phone's home screen.
 
 - **Sign in** with a NIP-07 browser extension (Alby, nos2x, …) on a computer, or with [Amber](https://github.com/greenart7c3/Amber) on Android. Only your public key is requested. You can also paste an npub.
-  - **Amber** uses NIP-55: the page opens a `nostrsigner:` link asking for `get_public_key`, and Amber sends you back to `/?amber=<pubkey>`. The page reads the key and removes it from the address bar. If Amber isn't installed, the page says so after 2 seconds.
+  - **Amber** uses NIP-55: the page opens a `nostrsigner:` link asking for `get_public_key` with no `callbackUrl`, so Amber copies the key to the clipboard. Back on the page, tap *Paste key from Amber*, or paste into the npub box, which signs in as soon as it holds a valid key. (Amber's `callbackUrl` route depends on Android opening a browser tab, which fails silently on some phones.) The page still accepts `/?amber=<pubkey>` links.
   - **Nostr Connect** (NIP-46) works on any device, including iPhone. The page shows a `nostrconnect://` link (tap it to open a signer app on the same phone) and a QR code (scan it from a signer on another device). You can also paste a `bunker://` link from your signer. The page and signer talk over encrypted, short-lived messages on `relay.nsec.app`, `relay.damus.io` and `nos.lol`. The session is closed as soon as the public key arrives.
 - **Profile** (name, picture, banner, about, NIP-05, lightning address, website) is read from public relays (`src/lib/nostr.ts`).
 - **The QR code** links to `https://primal.net/p/<npub>`.

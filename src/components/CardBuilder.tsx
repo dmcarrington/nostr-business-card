@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { nip19 } from "nostr-tools";
 import { THEMES, type ThemeId } from "@/lib/card";
@@ -38,6 +38,13 @@ export default function CardBuilder() {
   const [platform, setPlatform] = useState<Platform>("desktop");
   const isAndroid = platform === "android";
   const [phoneQr, setPhoneQr] = useState<string>();
+  // Set while waiting for Amber; "returned" once the user is back without a key.
+  const [amberState, setAmberState] = useState<"idle" | "pending" | "returned">("idle");
+  // Lets the window listeners below see the current profile without re-subscribing.
+  const profileRef = useRef<NostrProfile | null>(null);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   const loadProfile = useCallback(async (pubkey: string) => {
     setBusy(true);
@@ -48,6 +55,7 @@ export default function CardBuilder() {
       const data: NostrProfile = await res.json();
       setProfile(data);
       setNpub(data.npub);
+      setAmberState("idle");
       localStorage.setItem(STORAGE_KEY, data.npub);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -76,8 +84,40 @@ export default function CardBuilder() {
     if (pubkey) loadProfile(pubkey);
     // Extensions inject window.nostr shortly after load.
     const timer = setTimeout(() => setHasExtension(Boolean(window.nostr)), 800);
-    return () => clearTimeout(timer);
+
+    // Amber returns the key by opening the callback URL, usually in a new tab.
+    // That tab saves the npub, and this tab picks it up from the storage event.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue || profileRef.current?.npub === e.newValue) return;
+      const key = parsePubkey(e.newValue);
+      if (key) loadProfile(key);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [loadProfile]);
+
+  // Back in this tab after Amber without a key: offer the fallbacks.
+  useEffect(() => {
+    if (amberState !== "pending") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onReturn = () => {
+      if (document.visibilityState !== "visible") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!profileRef.current) setAmberState("returned");
+      }, 1500);
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, [amberState]);
 
   const cardHref = npub ? cardPath(npub, theme) : null;
 
@@ -102,17 +142,23 @@ export default function CardBuilder() {
 
   function signInWithAmber() {
     setError(undefined);
-    // If Amber isn't installed, the browser silently ignores the link and the page stays visible.
-    let left = false;
-    const onHide = () => {
-      if (document.visibilityState === "hidden") left = true;
-    };
-    document.addEventListener("visibilitychange", onHide);
-    setTimeout(() => {
-      document.removeEventListener("visibilitychange", onHide);
-      if (!left) setError("Amber didn't open. Is it installed? Get it from github.com/greenart7c3/Amber or Zapstore.");
-    }, 2000);
+    // Amber opens on top of the browser, often without the page ever becoming
+    // hidden, so whether it opened can't be detected reliably. Wait for the user
+    // to come back instead, and offer fallbacks if no key arrived.
+    setAmberState("pending");
     window.location.href = amberLoginUrl();
+  }
+
+  async function pasteFromClipboard() {
+    setError(undefined);
+    try {
+      const text = await navigator.clipboard.readText();
+      const key = parsePubkey(text);
+      if (!key) throw new Error("The clipboard doesn't contain an npub or public key.");
+      await loadProfile(key);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't read the clipboard. Paste your npub into the box below instead.");
+    }
   }
 
   function submitManualKey(e: React.FormEvent) {
@@ -149,6 +195,18 @@ export default function CardBuilder() {
             <button className={styles.primary} onClick={signInWithAmber} disabled={busy}>
               {busy ? "Loading profile…" : "Sign in with Amber"}
             </button>
+          )}
+          {isAndroid && amberState === "returned" && (
+            <div className={styles.notice}>
+              <p>
+                Amber didn&apos;t send your key back to this tab. If a new tab opened, you&apos;re signed in there. If Amber
+                copied your key, paste it here. Otherwise use <strong>Nostr Connect</strong> below, which Amber also supports.
+                If Amber didn&apos;t open at all, <a href="https://github.com/greenart7c3/Amber" target="_blank" rel="noreferrer">install it</a>.
+              </p>
+              <button onClick={pasteFromClipboard} disabled={busy}>
+                Paste key from Amber
+              </button>
+            </div>
           )}
           {(platform === "desktop" || hasExtension) && (
             <button

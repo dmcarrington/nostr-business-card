@@ -104,25 +104,49 @@ export default function CardBuilder() {
     };
   }, [loadProfile]);
 
-  // Back in this tab after Amber without a key: offer the fallbacks.
+  // Back in this tab after Amber: try to read the key Amber copied, and show
+  // the manual paste options only if the browser won't allow it.
   useEffect(() => {
     if (amberState !== "pending") return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    let done = false;
+
+    const tryClipboard = async () => {
+      if (done || profileRef.current) return true;
+      // Browsers only allow reads from a focused page, and Chromium-based ones
+      // only without a tap once clipboard permission has been granted.
+      if (!document.hasFocus() || !navigator.clipboard?.readText) return false;
+      try {
+        const key = parsePubkey(await navigator.clipboard.readText());
+        if (!key || done) return false;
+        done = true;
+        await loadProfile(key);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     const onReturn = () => {
       if (document.visibilityState !== "visible") return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!profileRef.current) setAmberState("returned");
-      }, 500);
+      timers.forEach(clearTimeout);
+      // The page regains focus a moment after Amber closes, so retry briefly.
+      timers = [300, 900, 1800].map((ms, i, all) =>
+        setTimeout(async () => {
+          const ok = await tryClipboard();
+          if (!ok && i === all.length - 1 && !profileRef.current) setAmberState("returned");
+        }, ms),
+      );
     };
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
     return () => {
-      clearTimeout(timer);
+      done = true;
+      timers.forEach(clearTimeout);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
     };
-  }, [amberState]);
+  }, [amberState, loadProfile]);
 
   const cardHref = npub ? cardPath(npub, theme) : null;
 
@@ -223,8 +247,8 @@ export default function CardBuilder() {
           {isAndroid && amberState === "returned" && (
             <div className={styles.notice}>
               <p>
-                Amber copied your public key. Tap <strong>Paste key from Amber</strong>, or long-press the box below and
-                tap Paste. If Amber didn&apos;t open,{" "}
+                Amber copied your public key, but this browser needs a tap to paste it. Tap{" "}
+                <strong>Paste key from Amber</strong>, or long-press the box below and tap Paste. If Amber didn&apos;t open,{" "}
                 <a href="https://github.com/greenart7c3/Amber" target="_blank" rel="noreferrer">install it</a> and try again.
               </p>
               <button onClick={pasteFromClipboard} disabled={busy}>
